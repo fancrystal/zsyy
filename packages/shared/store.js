@@ -2,7 +2,7 @@ import { ref, computed } from 'vue'
 import * as demo from './demo-store.js'
 import { api, queryString } from './api.js'
 export const isDemo=new URLSearchParams(window.location.search).get('preview')==='1'
-const emptySummary=()=>({total:0,largest:0,eligible:0,entitled:0,paid:0,pending:0})
+const emptySummary=()=>({total:0,largest:0,directBuyers:0,qualified:false,roundUnits:0,paused:false,paid:0})
 const emptyIncome=()=>({summary:{referralUnits:0,teamUnits:0,totalUnits:0},referral:{items:[],page:1,total:0},team:{items:[],page:1,total:0}})
 const live=ref({company:{name:'产品券商城',tagline:'把品质，带进日常',intro:'',body:'',images:[]},profile:null,balanceUnits:0,address:null,products:[],categories:[],orders:[],ledger:[],transfers:[],markets:[],rebates:[],paidRebateUnits:0,summary:emptySummary(),largestMarketId:null,orderTotalUnits:0,productPage:{page:1,total:0,pageSize:20},orderPage:{page:1,total:0,pageSize:20},ledgerPage:{page:1,total:0,pageSize:20},transferPage:{page:1,total:0,pageSize:20},rebatePage:{page:1,total:0,pageSize:20}})
 export const state=isDemo?demo.state:live

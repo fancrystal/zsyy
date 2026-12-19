@@ -1,3 +1,4 @@
+import { rewardStatus, distribute } from './rewards.js'
 import { incomeText, incomeTitle } from '../../../shared/income.js'
 import { createHash, randomUUID } from 'node:crypto'
 import { rows, one, transaction } from '../db/database.js'
@@ -31,18 +32,8 @@ export async function marketSummary(conn,userId){
   let total=0n,largest=0n,largestId=null
   for(const m of markets){const n=BigInt(m.consumption_units);total+=n;if(largestId===null||n>largest){largest=n;largestId=String(m.id)}}
   const account=await one(conn,'SELECT * FROM rebate_accounts WHERE user_id=?',[userId]);if(!account)fail(404,'NOT_FOUND','收益账户不存在')
-  const entitled=(total-largest)/10n,paid=BigInt(account.paid_units)
-  return {markets:markets.map(m=>({id:String(m.id),name:m.name,units:safeNumber(m.consumption_units)})),largestMarketId:largestId,summary:{total:safeNumber(total),largest:safeNumber(largest),eligible:safeNumber(total-largest),entitled:safeNumber(entitled),paid:safeNumber(paid),pending:safeNumber(entitled-paid)},hasAnomaly:!!account.has_anomaly}
-}
-export async function settle(conn,userId,triggerType,triggerRef){
-  const info=await marketSummary(conn,userId),s=info.summary
-  if(info.hasAnomaly||!await accountIntegrity(conn,userId))return 0
-  await rows(conn,'UPDATE rebate_accounts SET entitled_units=? WHERE user_id=?',[s.entitled,userId])
-  if(s.pending<0){await rows(conn,'UPDATE rebate_accounts SET has_anomaly=1 WHERE user_id=?',[userId]);await issue(conn,userId,'negative_rebate',s.entitled,s.paid);return 0}
-  if(info.hasAnomaly||s.pending===0)return 0
-  const result=await rows(conn,'INSERT INTO rebate_records(user_id,trigger_type,trigger_ref,total_units,largest_units,largest_child_id,eligible_units,entitled_units,paid_before_units,granted_units) VALUES(?,?,?,?,?,?,?,?,?,?)',[userId,triggerType,triggerRef,s.total,s.largest,info.largestMarketId,s.eligible,s.entitled,s.paid,s.pending])
-  await changeBalance(conn,userId,s.pending,{type:'team_rebate',title:'团队佣金',note:'累计差额发放',sourceKey:`rebate:${result.insertId}`})
-  await rows(conn,'UPDATE rebate_accounts SET paid_units=? WHERE user_id=?',[s.entitled,userId]);return s.pending
+  const paid=BigInt(account.paid_units), rewards=await rewardStatus(conn,userId)
+  return {markets:markets.map(m=>({id:String(m.id),name:m.name,units:safeNumber(m.consumption_units)})),largestMarketId:largestId,summary:{total:safeNumber(total),largest:safeNumber(largest),...rewards,paid:safeNumber(paid)},hasAnomaly:!!account.has_anomaly}
 }
 export async function issue(conn,userId,type,expected,actual){
   if(userId!==null)await rows(conn,'UPDATE rebate_accounts SET has_anomaly=1 WHERE user_id=?',[userId])
@@ -66,15 +57,6 @@ export async function ancestors(conn,buyerId){
     chain.push({owner:String(u.parent_id),child});child=String(u.parent_id)
   }return chain
 }
-async function directReferralReward(conn,orderId,buyerId,orderTotalUnits){
-  const buyer=await one(conn,'SELECT parent_id FROM users WHERE id=? FOR UPDATE',[buyerId])
-  if(buyer.parent_id===null)return null
-  if(!await accountIntegrity(conn,String(buyer.parent_id)))return null
-  const rewardUnits=safeNumber(BigInt(orderTotalUnits)*20n/100n)
-  const result=await rows(conn,'INSERT INTO direct_referral_rewards(order_id,beneficiary_user_id,buyer_user_id,order_total_units,rate_bps,reward_units) VALUES(?,?,?,?,2000,?)',[orderId,buyer.parent_id,buyerId,orderTotalUnits,rewardUnits])
-  await changeBalance(conn,buyer.parent_id,rewardUnits,{type:'direct_referral_reward',title:'推荐收益',note:'直属下线订单 20% 收益',sourceKey:`direct-referral:${result.insertId}`})
-  return String(result.insertId)
-}
 export async function purchase(db,userId,input,key){const outcome=await transaction(db,async conn=>{
   const fingerprint=hash([input.productId,input.quantity,input.expectedPriceUnits]),existing=await one(conn,'SELECT * FROM orders WHERE user_id=? AND idempotency_key=?',[userId,key])
   if(existing){if(existing.request_hash!==fingerprint)fail(409,'IDEMPOTENCY_CONFLICT','相同请求编号的内容不一致');return {order:orderView(existing),replayed:true}}
@@ -83,13 +65,12 @@ export async function purchase(db,userId,input,key){const outcome=await transact
   const product=productView(raw);if(product.priceUnits!==input.expectedPriceUnits)fail(409,'PRICE_CHANGED','商品价格已变化，请重新打开详情')
   const address=await getAddress(conn,userId);if(!address)fail(409,'ADDRESS_REQUIRED','请先填写默认收货地址')
   const total=safeNumber(BigInt(product.priceUnits)*BigInt(input.quantity)),chain=await ancestors(conn,userId)
-  const result=await rows(conn,'INSERT INTO orders(order_no,user_id,product_id,product_snapshot,address_snapshot,quantity,total_units,idempotency_key,request_hash) VALUES(?,?,?,?,?,?,?,?,?)',[`ZS${Date.now()}${randomUUID().slice(0,8)}`,userId,input.productId,JSON.stringify(product),JSON.stringify(address),input.quantity,total,key,fingerprint])
+  const result=await rows(conn,'INSERT INTO orders(reward_version,order_no,user_id,product_id,product_snapshot,address_snapshot,quantity,total_units,idempotency_key,request_hash) VALUES(1,?,?,?,?,?,?,?,?,?)',[`ZS${Date.now()}${randomUUID().slice(0,8)}`,userId,input.productId,JSON.stringify(product),JSON.stringify(address),input.quantity,total,key,fingerprint])
   const id=String(result.insertId)
   const balanceUnits=await changeBalance(conn,userId,-total,{type:'order_spend',title:'商品购买',note:`${product.name} × ${input.quantity}`,sourceKey:`order:${id}`})
-  await directReferralReward(conn,id,userId,total)
+  await distribute(conn,id,input.quantity,chain,accountIntegrity,changeBalance)
   for(const item of chain){
     await rows(conn,'INSERT INTO team_market_totals(owner_user_id,direct_child_user_id,consumption_units) VALUES(?,?,?) ON DUPLICATE KEY UPDATE consumption_units=consumption_units+VALUES(consumption_units)',[item.owner,item.child,total])
-    await settle(conn,item.owner,'order',id)
   }
   return {order:orderView(await one(conn,'SELECT * FROM orders WHERE id=?',[id])),balanceUnits,replayed:false}
 })

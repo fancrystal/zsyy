@@ -23,7 +23,7 @@ export async function listProducts(db,query={},admin=false){
 export async function getProduct(db,id,admin=false){const p=await one(db,`SELECT * FROM products WHERE id=?${admin?'':' AND is_active=1'}`,[id]);if(!p)fail(404,'NOT_FOUND','商品不存在');return productView(p)}
 export async function saveProduct(db,id,input,adminId){
   if(id)await getProduct(db,id,true)
-  const fields=[input.name,input.subtitle||'',input.category||'',input.description||'',input.image,JSON.stringify(input.detailImages||[]),input.priceUnits,input.sortOrder||0,input.active]
+  const fields=[input.name,input.subtitle||'',input.category||'',input.description||'',input.image,JSON.stringify(input.detailImages||[]),63600,input.sortOrder||0,input.active]
   if(id)await rows(db,'UPDATE products SET name=?,subtitle=?,category=?,description=?,image=?,detail_images=?,price_units=?,sort_order=?,is_active=? WHERE id=?',[...fields,id])
   else id=String((await rows(db,'INSERT INTO products(name,subtitle,category,description,image,detail_images,price_units,sort_order,is_active) VALUES(?,?,?,?,?,?,?,?,?)',fields)).insertId)
   await rows(db,'INSERT INTO audit_logs(admin_id,action,target_id,summary) VALUES(?,?,?,?)',[adminId,'product.save',id,input.name])

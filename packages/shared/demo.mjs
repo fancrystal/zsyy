@@ -11,8 +11,8 @@ export function createDemoState() {
     address: { recipient: '林女士', phone: '13800138000', detail: '上海市 浦东新区 世纪大道 100 号' },
     company: { name: '产品券商城', tagline: '把品质，带进日常', intro: '我们相信，美好的生活藏在每一个用心的选择里。从日常洗护到居家用品，以品质为起点，让每一份产品券都遇见值得的好物。', body: '专注产品本身，认真选择日常所需。我们希望通过简洁便捷的产品券商城，让您轻松发现适合自己的生活好物。产品购买后由线下安排交付，您可以随时在订单中查阅购买记录。' },
     products: [
-      { id: 'p1', name: '百年华汉纳豆鲜醇压片糖果', subtitle: '30g（0.5g×60片）', category: '', priceUnits: 39900, image: '/images/natto-fresh.png', color: 'rose', active: true, description: '百年华汉纳豆鲜醇压片糖果。详细产品资料请查看商品详情长图，并以包装说明为准。' },
-      { id: 'p2', name: '百年华汉酸清轻压片糖果', subtitle: '30g（0.5g×60片）', category: '', priceUnits: 39900, image: '/images/acid-light.png', color: 'blue', active: true, description: '百年华汉酸清轻压片糖果。详细产品资料请查看商品详情长图，并以包装说明为准。' }
+      { id: 'p1', name: '百年华汉纳豆鲜醇压片糖果', subtitle: '30g（0.5g×60片）', category: '', priceUnits: 63600, image: '/images/natto-fresh.png', color: 'rose', active: true, description: '百年华汉纳豆鲜醇压片糖果。详细产品资料请查看商品详情长图，并以包装说明为准。' },
+      { id: 'p2', name: '百年华汉酸清轻压片糖果', subtitle: '30g（0.5g×60片）', category: '', priceUnits: 63600, image: '/images/acid-light.png', color: 'blue', active: true, description: '百年华汉酸清轻压片糖果。详细产品资料请查看商品详情长图，并以包装说明为准。' }
     ],
     orders: [{ id: 'ZS202610220001', key: 'seed-order', product: { id: 'p2', name: '柔润香氛沐浴露', subtitle: '日常洗护 · 500mL', image: '/images/bodywash.png', color: 'cream', priceUnits: 9800 }, quantity: 1, totalUnits: 9800, createdAt: '2026-10-22 09:16:00', address: { recipient: '林女士', phone: '13800138000', detail: '上海市 浦东新区 世纪大道 100 号' } }],
     ledger: [
@@ -69,7 +69,6 @@ export function saveDemoAddress(source, address) {
   return state
 }
 export function rebateSummary(markets, paid) {
-  const total = markets.reduce((sum, n) => sum + n, 0), largest = Math.max(0, ...markets), eligible = total - largest
-  const entitled = Math.floor(eligible / 10)
-  return { total, largest, eligible, entitled, paid, pending: entitled - paid }
+  return { total:markets.reduce((sum,n)=>sum+n,0), largest:Math.max(0,...markets), paid,
+    directBuyers:0, qualified:false, roundUnits:0, paused:false }
 }

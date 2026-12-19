@@ -38,13 +38,13 @@ test('mobile navigation and both home shopping links lead to the intended pages'
   document.querySelector('.hero-button').click(); await tick(); expect(router.currentRoute.value.path).toBe('/mall')
   await router.push('/'); await tick(); document.querySelector('.shop-banner').click(); await tick(); expect(router.currentRoute.value.path).toBe('/mall')
 })
-test('mall offers two 399 supplement products without category navigation and shows their long descriptions', async () => {
+test('mall offers two 636 supplement products without category navigation and shows their long descriptions', async () => {
   await mountMobile('/mall')
   expect(document.querySelector('.category-tabs')).toBeNull()
   expect(document.querySelectorAll('.product-card')).toHaveLength(2)
   expect(document.body.textContent).toContain('百年华汉纳豆鲜醇压片糖果')
   expect(document.body.textContent).toContain('百年华汉酸清轻压片糖果')
-  expect([...document.querySelectorAll('.product-price strong')].map(node=>node.textContent)).toEqual(['399.00券','399.00券'])
+  expect([...document.querySelectorAll('.product-price strong')].map(node=>node.textContent)).toEqual(['636.00券','636.00券'])
   await openFirstProduct()
   expect(document.querySelector('dialog .product-detail-image').getAttribute('src')).toBe('/images/natto-fresh-long.jpg')
   await click('关闭')
@@ -67,20 +67,20 @@ test('quantity controls and purchase create one correctly priced order and debit
   expect(document.querySelector('[aria-label="购买数量"]').value).toBe('2')
   document.querySelector('[aria-label="减少数量"]').click(); await tick()
   expect(document.querySelector('[aria-label="购买数量"]').value).toBe('1')
-  await fill('[aria-label="购买数量"]', '2'); await click('确认演示购买 · 798.00 券')
-  expect(state.value.balanceUnits).toBe(188200); expect(state.value.orders).toHaveLength(2); expect(state.value.ledger[0].amountUnits).toBe(-79800)
+  await fill('[aria-label="购买数量"]', '2'); await click('确认演示购买 · 1,272.00 券')
+  expect(state.value.balanceUnits).toBe(140800); expect(state.value.orders).toHaveLength(2); expect(state.value.ledger[0].amountUnits).toBe(-127200)
   expect(router.currentRoute.value.path).toBe('/orders'); expect(document.querySelector('[role="status"]').textContent).toContain('购买成功')
   expect(router.currentRoute.value.query.created).toBeUndefined()
 })
 test('insufficient balance and invalid quantity show an error without changing the wallet', async () => {
-  await mountMobile('/mall'); await openFirstProduct(); await fill('[aria-label="购买数量"]', '999'); await click('确认演示购买 · 398,601.00 券')
+  await mountMobile('/mall'); await openFirstProduct(); await fill('[aria-label="购买数量"]', '999'); await click('确认演示购买 · 635,364.00 券')
   expect(document.querySelector('[role="alert"]').textContent).toContain('余额不足'); expect(state.value.balanceUnits).toBe(268000)
   await fill('[aria-label="购买数量"]', '0'); await click('确认演示购买 · 0.00 券')
   expect(document.querySelector('[role="alert"]').textContent).toContain('正整数'); expect(state.value.orders).toHaveLength(1)
 })
 test('missing address prevents purchase and offers the personal management link', async () => {
   const seed = createDemoState(); seed.address = null; update(seed)
-  await mountMobile('/mall'); await openFirstProduct(); await click('确认演示购买 · 399.00 券')
+  await mountMobile('/mall'); await openFirstProduct(); await click('确认演示购买 · 636.00 券')
   expect(document.querySelector('[role="alert"]').textContent).toContain('收货地址')
   document.querySelector('dialog a').click(); await tick(); expect(router.currentRoute.value.path).toBe('/me')
 })
@@ -101,9 +101,9 @@ test('address validation and save button preserve the historical order address',
 test('personal ledger, team, rebate and invitation controls open their actual content', async () => {
   await mountMobile('/me')
   await click('收支明细'); expect(document.querySelector('dialog').textContent).toContain('后台发放'); await click('关闭')
-  await click('查看团队'); expect(document.querySelectorAll('.market-row')).toHaveLength(3); expect(document.querySelector('dialog').textContent).toContain('最大市场'); expect(document.querySelector('dialog').textContent).toContain('直属推荐用户完成订单后，推荐人获得该订单金额的 20%'); expect(document.querySelector('dialog').textContent).toContain('仅限直接推荐关系'); expect(document.querySelector('dialog').textContent).toContain('排除累计消费最高的一个子市场，其余子市场累计消费的 10%'); expect(document.querySelector('dialog').textContent).toContain('扣除已发收益后补发差额'); await click('关闭')
+  await click('查看团队'); expect(document.querySelectorAll('.market-row')).toHaveLength(3); expect(document.querySelector('dialog').textContent).toContain('最大市场'); expect(document.querySelector('dialog').textContent).toContain('直属上级每件获得 200 券'); expect(document.querySelector('dialog').textContent).toContain('最近两名联创'); expect(document.querySelector('dialog').textContent).toContain('合计满 3000 券暂停'); expect(document.querySelector('dialog').textContent).toContain('暂停期间不补发'); await click('关闭')
   document.querySelector('.team-summary').click(); await tick(); expect(document.querySelector('dialog h2').textContent).toBe('我的团队'); await click('关闭')
-  document.querySelectorAll('.menu-group button')[2].click(); await tick(); expect(document.querySelector('dialog').textContent).toContain('10%'); await click('关闭')
+  document.querySelectorAll('.menu-group button')[2].click(); await tick(); expect(document.querySelector('dialog').textContent).toContain('联创'); await click('关闭')
   document.querySelectorAll('.menu-group button')[1].click(); await tick(); expect(document.querySelector('.invite-code').textContent).toBe('ZS8K26'); await click('关闭')
   document.querySelector('.menu-group a').click(); await tick(); expect(router.currentRoute.value.path).toBe('/orders')
 })
@@ -117,8 +117,8 @@ test('income records total both rewards and show separate referral and team hist
   document.querySelectorAll('.menu-group button')[2].click();await tick()
   const dialog=document.querySelector('dialog')
   expect(dialog.querySelector('.stat-highlight').textContent).toContain('820.00')
-  expect(dialog.textContent).toContain('推荐收益（直接推荐20%）')
-  expect(dialog.textContent).toContain('团队佣金（团队收益10%）')
+  expect(dialog.textContent).toContain('推荐收益（直推）')
+  expect(dialog.textContent).toContain('联创奖励及历史团队佣金')
   expect(dialog.querySelector('[aria-label="推荐收益记录"]').textContent).toContain('20.00')
   expect(dialog.querySelector('[aria-label="团队佣金记录"]').textContent).toContain('800.00')
   expect(document.body.textContent).not.toContain('返利')
@@ -134,11 +134,11 @@ test('all eight admin navigation entries open their intended view and overview s
   await click('运营概览'); document.querySelector('.text-link').click(); await tick(); expect(document.querySelector('main h1').textContent).toBe('订单管理')
   for (const index of [0, 1, 2]) { await click('运营概览'); const action = document.querySelectorAll('.quick-actions button')[index]; const title=action.textContent.trim(); action.click(); await tick(); expect(document.querySelector('main h1').textContent).toBe(title) }
 })
-test('admin product editing validates price and leaves old order snapshots unchanged', async () => {
+test('admin product editing keeps a fixed price and leaves old order snapshots unchanged', async () => {
   await mountAdmin(); await click('商品管理'); await click('编辑')
-  await fill('dialog input[inputmode="decimal"]', '0'); await submit(); expect(document.querySelector('dialog [role="alert"]').textContent).toContain('有效价格')
-  await fill('dialog input[inputmode="decimal"]', '130'); await fill('dialog input[maxlength="60"]', '检查商品'); await submit()
-  expect(state.value.products[0].name).toBe('检查商品'); expect(state.value.products[0].priceUnits).toBe(13000); expect(document.querySelector('dialog')).toBeNull()
+  expect(document.querySelector('dialog input[inputmode=decimal]').readOnly).toBe(true)
+  await fill('dialog input[maxlength="60"]', '检查商品'); await submit()
+  expect(state.value.products[0].name).toBe('检查商品'); expect(state.value.products[0].priceUnits).toBe(63600); expect(document.querySelector('dialog')).toBeNull()
   expect(state.value.orders[0].product.name).toBe('柔润香氛沐浴露')
 })
 test('admin shelf controls hide and restore a supplement in the mobile catalog', async () => {
@@ -166,7 +166,7 @@ test('reset confirmation cancellation preserves data, confirmation restores the 
   window.confirm.mockReturnValue(true); await click('重置演示'); expect(state.value.balanceUnits).toBe(268000)
 })
 test('rebate and job views describe their scope without pretending to execute settlement', async () => {
-  await mountAdmin(); await click('团队与收益'); expect(document.body.textContent).toContain('800.00'); expect(document.body.textContent).toContain('最大市场 · 排除')
+  await mountAdmin(); await click('团队与收益'); expect(document.body.textContent).toContain('800.00'); expect(document.body.textContent).toContain('最大市场')
   await click('结算与对账'); expect(document.body.textContent).toContain('当前没有真实调度器'); expect(button('立即结算')).toBeUndefined()
 })
 test('product opening and voucher grant still work when an HTTP phone browser has no randomUUID', async () => {
@@ -186,7 +186,7 @@ test('largest market badges follow cumulative consumption rather than the first 
   expect(rows.find(row => row.textContent.includes('张先生')).textContent).not.toContain('最大市场')
   wrapper.unmount(); wrapper=null; await mountAdmin(); await click('团队与收益')
   const adminRows=[...document.querySelectorAll('.el-table__body tr')]
-  expect(adminRows.find(row => row.textContent.includes('陈女士')).textContent).toContain('最大市场 · 排除')
+  expect(adminRows.find(row => row.textContent.includes('陈女士')).textContent).toContain('最大市场')
 })
 test('copy invitation reports success or a manual-copy fallback according to clipboard availability', async () => {
   // Only the browser API boundary is simulated, not the component or store.

@@ -62,6 +62,12 @@
 
 复合主键 `(owner_user_id, direct_child_user_id)`。注册直属下线时建立零消费市场记录。只记录真实的直属子市场，祖先链逐级定位归属。汇总可由订单和关系重建，不作为手工消费录入入口。
 
+### 按件奖励
+
+orders.reward_version 为 0 的历史单不重算，为 1 的新单使用 item_rewards。每笔订单每位受益人只有一行，记录 kind、获奖件数、金额和该受益人最近一笔新订单 ID（初始为 0）。流水以 item-reward 加记录 ID 唯一关联。当前轮按用户和轮次求和。
+
+以下为历史表，仅保留核验与异常标记用途。
+
 ### `rebate_accounts`
 
 `user_id` 主键；`paid_units`（累计成功发放）；`entitled_units`（最近计算的累计应得）；`largest_market_child_id` 可空；`calculation_base_units`；`has_anomaly`；`updated_at`。

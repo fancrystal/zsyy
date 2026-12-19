@@ -30,8 +30,9 @@
 | PUT | `/me/address` | 保存收件人、电话、地区、详细地址 |
 | GET | `/me/wallet` | 当前产品券余额 |
 | GET | `/me/wallet/ledger` | 收支流水分页，包含后台发券、直推收益、团队返利和购买扣券 |
-| GET | `/me/team` | 直属市场分页、总消费、最大市场摘要 |
-| GET | `/me/rebates` | 累计应得、已发及返利明细分页 |
+| GET | `/me/team` | 市场统计、incomeSummary 和 summary 内的 directBuyers、qualified、roundUnits、paused、roundOrderId |
+| GET | `/me/income` | referral 含历史及当前直推，team 含历史团队佣金和联创奖励，按 type 区分 |
+| GET | `/me/rebates` | 直推、联创及历史奖励流水分页 |
 | POST | `/orders` | 使用产品券下单 |
 | GET | `/orders` | 本人订单分页 |
 | GET | `/orders/:id` | 本人订单详情 |
@@ -50,7 +51,7 @@
 
 `expectedUnitPrice` 仅用于发现价格变化，实际计价以服务端为准。服务端读取当前默认地址并写入订单快照。商品价格变化返回 `PRICE_CHANGED`，页面展示新价格并要求重新确认后使用新幂等键提交，不能静默按新价扣券。
 
-首次成功返回 HTTP 201，包含订单和余额；同键同内容重试返回原订单 HTTP 200，不再扣券或重复发放直推收益。同键不同内容返回 HTTP 409。事务失败的请求可使用原键重试。成功订单会在同一事务内向购买人的直接上级发放订单金额 20% 的产品券直推收益；该收益不通过接口单独申请。
+首次成功返回 HTTP 201，包含订单和余额；同键同内容重试返回原订单 HTTP 200，不再扣券或重复发放直推收益。同键不同内容返回 HTTP 409。事务失败的请求可使用原键重试。成功订单按每件 636 券扣款并开启新轮，同一事务内向符合条件的上级按件结算。重复提交不开新轮。
 
 ## 后台接口
 
@@ -68,7 +69,7 @@
 | GET | `/admin/users/:id/team` | 用户直属市场统计 |
 | GET | `/admin/orders` | 订单查询，支持订单号、用户及时间区间 |
 | GET | `/admin/orders/:id` | 订单及收货地址快照 |
-| GET | `/admin/rebates` | 返利记录查询 |
+| GET | `/admin/rebates` | 按用户查询奖励流水 |
 | GET | `/admin/job-runs` | 每日补查记录 |
 | GET | `/admin/reconciliation-issues` | 对账异常查询 |
 

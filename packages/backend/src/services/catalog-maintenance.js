@@ -1,8 +1,8 @@
 import { transaction, one, rows } from '../db/database.js'
 
 export const healthProducts=[
-  {name:'百年华汉纳豆鲜醇压片糖果',subtitle:'30g（0.5g×60片）',category:'',description:'百年华汉纳豆鲜醇压片糖果。详细产品资料请查看商品详情长图，并以包装说明为准。',image:'/images/natto-fresh.png',detailImages:['/images/natto-fresh-long.jpg'],priceUnits:39900},
-  {name:'百年华汉酸清轻压片糖果',subtitle:'30g（0.5g×60片）',category:'',description:'百年华汉酸清轻压片糖果。详细产品资料请查看商品详情长图，并以包装说明为准。',image:'/images/acid-light.png',detailImages:['/images/acid-light-long.jpg'],priceUnits:39900}
+  {name:'百年华汉纳豆鲜醇压片糖果',subtitle:'30g（0.5g×60片）',category:'',description:'百年华汉纳豆鲜醇压片糖果。详细产品资料请查看商品详情长图，并以包装说明为准。',image:'/images/natto-fresh.png',detailImages:['/images/natto-fresh-long.jpg'],priceUnits:63600},
+  {name:'百年华汉酸清轻压片糖果',subtitle:'30g（0.5g×60片）',category:'',description:'百年华汉酸清轻压片糖果。详细产品资料请查看商品详情长图，并以包装说明为准。',image:'/images/acid-light.png',detailImages:['/images/acid-light-long.jpg'],priceUnits:63600}
 ]
 
 export async function syncHealthProducts(db){return transaction(db,async conn=>{

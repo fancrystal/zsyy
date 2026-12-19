@@ -4,7 +4,7 @@ const STORAGE_KEY = 'zsyy-ui-demo-v1'
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    if (saved?.version === 1 && Array.isArray(saved.products) && Array.isArray(saved.orders) && Array.isArray(saved.ledger) && Array.isArray(saved.markets) && Number.isSafeInteger(saved.balanceUnits)) return saved
+    if (saved?.version === 1 && Array.isArray(saved.products) && Array.isArray(saved.orders) && Array.isArray(saved.ledger) && Array.isArray(saved.markets) && Number.isSafeInteger(saved.balanceUnits)) return {...saved,products:saved.products.map(p=>({...p,priceUnits:63600}))}
   } catch { /* A restricted browser or an obsolete demo starts with seed data. */ }
   return createDemoState()
 }
@@ -30,7 +30,7 @@ export function editProduct(id, changes) {
   const next = snapshot(), p = next.products.find(p => p.id === id)
   if (!p) throw new Error('商品不存在')
   if (!changes.name?.trim() || !Number.isSafeInteger(changes.priceUnits) || changes.priceUnits <= 0) throw new Error('请填写商品名称和有效价格')
-  Object.assign(p, changes, { name: changes.name.trim() }); update(next)
+  Object.assign(p, changes, { name: changes.name.trim(), priceUnits:63600 }); update(next)
 }
 export function saveCompany(company) {
   if (!company.name?.trim() || !company.tagline?.trim() || !company.intro?.trim()) throw new Error('请填写名称、标题和公司简介')

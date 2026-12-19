@@ -8,3 +8,10 @@
 
 .income-section{margin-top:22px}.income-heading{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;align-items:center;margin-bottom:10px}.income-heading h3{font-size:13px}.income-heading>strong{font-size:16px;color:#1e3a8a}.income-section>.muted{font-size:12px;padding:14px 0}
 .product-detail-image{display:block;width:100%;height:auto;margin-top:22px;border-radius:10px}
+.member-tag.partner-tag { background: #fff1c2; color: #704100; border: 1px solid #dfb453; border-radius: 999px; font-size: 13px; font-weight: 700; padding: 3px 10px; white-space: nowrap; }
+.partner-tag::before { content: '★'; margin-right: 4px; }
+.reward-alert { margin: 12px 0; padding: 16px; border: 1px solid #dc2626; border-radius: 14px; background: #fff1f2; color: #991b1b; line-height: 1.5; }
+.reward-alert strong { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 16px; }
+.reset-tag { background: #c41622; color: white; border-radius: 6px; padding: 3px 8px; font-size: 13px; }
+.reward-alert p { margin: 8px 0; font-size: 14px; }
+.reward-alert a { color: inherit; text-decoration: underline; font-weight: bold; }

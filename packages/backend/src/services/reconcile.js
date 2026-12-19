@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { setImmediate as yieldLoop } from 'node:timers/promises'
 import { rows,one,transaction } from '../db/database.js'
-import { settle } from './accounting.js'
 import { auditAccount,marketSource,rebuildMarkets } from './audit.js'
 import { safeNumber,fail } from '../errors.js'
 export const businessDate=(date=new Date())=>date.toLocaleDateString('sv-SE',{timeZone:'Asia/Shanghai'})
@@ -37,7 +36,7 @@ export async function reconcile(db,runKey,{batchSize=10,signal}={}){
           for(const user of batch)if(!await auditAccount(conn,String(user.id)))issues++
         }else{
           const source=await marketSource(conn)
-          for(const user of batch)if(await rebuildMarkets(conn,String(user.id),source))granted+=await settle(conn,String(user.id),runKey.startsWith('daily:')?'daily':'maintenance',String(job.id))
+          for(const user of batch)await rebuildMarkets(conn,String(user.id),source)
         }
         await rows(conn,'UPDATE job_runs SET cursor_id=?,scanned=scanned+?,source_issues=source_issues+?,granted_units=granted_units+?,lease_until=DATE_ADD(UTC_TIMESTAMP(),INTERVAL 60 SECOND) WHERE id=?',[batch.at(-1).id,job.phase==='verify'?batch.length:0,issues,granted,job.id])
         return null

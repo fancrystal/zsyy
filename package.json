@@ -13,6 +13,7 @@
     "dev:backend": "node scripts/dev.mjs backend",
     "build": "node scripts/build.mjs",
     "test": "node scripts/test.mjs",
+    "test:rewards": "node packages/backend/tests/rewards-isolated.test.mjs",
     "test:unit": "node --test packages/shared/demo.test.mjs",
     "test:ui": "vitest run --config vitest.config.mjs",
     "test:backend": "node --test --test-concurrency=1 packages/backend/tests/api.test.mjs",
