@@ -1,6 +1,6 @@
 # API 与页面交互约定
 
-以下为计划接口，不代表已实现。统一前缀 `/api`，JSON 响应。金额输出为券数十进制字符串，大整数 ID 输出字符串。分页默认 20 条，上限 100 条。
+以下为计划接口，不代表已实现。统一前缀 `/api`，JSON 响应。商品和订单金额以 0.01 券为单位传递整数，大整数 ID 输出字符串。分页默认 20 条，上限 100 条。
 
 成功响应使用 `{ "data": ... }`；分页返回 `{ "data": { "items": [], "page": 1, "pageSize": 20, "total": 0 } }`。失败返回 `{ "error": { "code": "INSUFFICIENT_BALANCE", "message": "产品券余额不足", "requestId": "..." } }`。
 
@@ -45,13 +45,13 @@
 {
   "productId": "123",
   "quantity": 2,
-  "expectedUnitPrice": "50.00"
+  "expectedPriceUnits": 5000
 }
 ```
 
-`expectedUnitPrice` 仅用于发现价格变化，实际计价以服务端为准。服务端读取当前默认地址并写入订单快照。商品价格变化返回 `PRICE_CHANGED`，页面展示新价格并要求重新确认后使用新幂等键提交，不能静默按新价扣券。
+`expectedPriceUnits` 仅用于发现价格变化，实际计价以服务端为准。服务端读取当前默认地址并写入订单快照。商品价格变化返回 `PRICE_CHANGED`，页面展示新价格并要求重新确认后使用新幂等键提交，不能静默按新价扣券。
 
-首次成功返回 HTTP 201，包含订单和余额；同键同内容重试返回原订单 HTTP 200，不再扣券或重复发放直推收益。同键不同内容返回 HTTP 409。事务失败的请求可使用原键重试。成功订单按每件 636 券扣款并开启新轮，同一事务内向符合条件的上级按件结算。重复提交不开新轮。
+首次成功返回 HTTP 201，包含订单和余额；同键同内容重试返回原订单 HTTP 200，不再扣券或重复发放直推收益。同键不同内容返回 HTTP 409。事务失败的请求可使用原键重试。成功订单按商品快照单价乘数量扣款并开启新轮，同一事务内向符合条件的上级按件结算。重复提交不开新轮。新订单使用 `rewardVersion=2`，`product.commissionUnits` 来自锁定的商品记录。调佣仅影响之后成交的订单，不改变旧单快照或重放结果。
 
 ## 后台接口
 
@@ -60,8 +60,10 @@
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | GET / PUT | `/admin/company` | 查询和更新公司介绍 |
-| GET / POST | `/admin/products` | 查询全部商品、创建商品 |
-| PATCH | `/admin/products/:id` | 编辑及上下架 |
+| PUT | `/admin/users/:id/partner` | 必填布尔字段 `qualified`，手动设为联创或普通用户，持续有效。`partnerOverride` 为空表示从未手动设置，按直属已购人数自动判断 |
+| PUT | `/admin/users/:id/username` | 修改登录手机号，提交 `username` |
+| GET / POST | `/admin/products` | 查询全部商品、创建商品。创建时必填 `priceUnits`，取值为 1 至 1000000000000 的整数 |
+| PATCH | `/admin/products/:id` | 编辑及上下架。创建和编辑均可传 `commissionUnits`，整数范围 0 至 1000000000000，创建默认 20000，编辑省略保留原值。`priceUnits` 与创建规则相同，省略时保留现价 |
 | GET | `/admin/users` | 用户分页和精确筛选 |
 | GET | `/admin/users/:id` | 用户详情、余额和关系 |
 | POST | `/admin/users/:id/voucher-grants` | 发放正数产品券，必须带幂等键和备注 |

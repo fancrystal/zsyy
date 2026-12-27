@@ -38,6 +38,18 @@ before(async()=>{
   invite=(await root.get('/api/me')).body.data.inviteCode
 })
 after(async()=>{await db?.end()})
+test('legacy MySQL reward constraints migrate without changing data and migration is repeatable',async()=>{
+  const {migrate}=await import('../src/db/schema.js')
+  await db.query('ALTER TABLE item_rewards DROP CHECK reward_items_range, DROP CHECK reward_item_amount, DROP COLUMN commission_units, ADD CONSTRAINT legacy_items CHECK(items BETWEEN 1 AND 15), ADD CONSTRAINT legacy_amount CHECK(amount_units=items*20000)')
+  await migrate(db)
+  await migrate(db)
+  const [checks]=await db.query("SELECT CONSTRAINT_NAME FROM information_schema.TABLE_CONSTRAINTS WHERE TABLE_SCHEMA=DATABASE() AND TABLE_NAME='item_rewards' AND CONSTRAINT_TYPE='CHECK'")
+  const names=checks.map(row=>row.CONSTRAINT_NAME)
+  assert.ok(names.includes('reward_items_range'))
+  assert.ok(names.includes('reward_item_amount'))
+  assert.ok(!names.includes('legacy_items'))
+  assert.ok(!names.includes('legacy_amount'))
+})
 test('user withdrawal completes once, saves Alipay, and charges 6%',async()=>{
   const {agent,user}=await register('withdrawal-member');await grant(user.id,10000)
   assert.equal((await agent.get('/api/me/alipay')).body.data.account,'')
@@ -132,16 +144,21 @@ test('purchase rejects missing address, saves snapshots, and retries do not doub
   assert.equal((await agent.post('/api/orders').set('Idempotency-Key',id).send({...body,quantity:2})).status,409)
   await agent.put('/api/me/address').send({recipient:'后来的地址',phone:'13900139000',detail:'另一条路'})
   const record=(await agent.get(`/api/orders/${first.body.data.order.id}`)).body.data; assert.equal(record.address.recipient,'测试用户')
-  await admin.patch(`/api/admin/products/${p.id}`).send({name:'修改后的商品',priceUnits:p.priceUnits+100})
+  const updated=await admin.patch(`/api/admin/products/${p.id}`).send({name:'修改后的商品',priceUnits:p.priceUnits+100})
+  assert.equal(updated.body.data.priceUnits,p.priceUnits+100)
+  const stale=await agent.post('/api/orders').set('Idempotency-Key',key()).send(body)
+  assert.equal(stale.status,409)
+  assert.equal(stale.body.error.code,'PRICE_CHANGED')
+  assert.equal((await agent.get('/api/me/wallet')).body.data.balanceUnits,100000-p.priceUnits)
   assert.equal((await agent.get(`/api/orders/${record.id}`)).body.data.product.name,p.name)
   assert.equal((await agent.get(`/api/orders/${record.id}`)).body.data.product.priceUnits,p.priceUnits)
   const other=await register('other-buyer'); assert.equal((await other.agent.get(`/api/orders/${record.id}`)).status,404)
   assert.equal((await agent.post(`/api/orders/${record.id}/cancel`)).status,404)
 })
 test('parallel orders cannot overspend and failed transactions leave no order',async()=>{
-  const {agent,user}=await register('parallel-buyer'); await grant(user.id,65600); await address(agent)
+  const {agent,user}=await register('parallel-buyer'); await grant(user.id,10000); await address(agent)
   const p=await admin.post('/api/admin/products').send({name:'并发商品',priceUnits:8000,category:'居家生活',image:'/images/bodywash.png',active:true})
-  const responses=await Promise.all([1,2].map(()=>agent.post('/api/orders').set('Idempotency-Key',key()).send({productId:p.body.data.id,quantity:1,expectedPriceUnits:63600})))
+  const responses=await Promise.all([1,2].map(()=>agent.post('/api/orders').set('Idempotency-Key',key()).send({productId:p.body.data.id,quantity:1,expectedPriceUnits:8000})))
   assert.deepEqual(responses.map(r=>r.status).sort(),[201,409]); assert.equal((await agent.get('/api/me/wallet')).body.data.balanceUnits,2000)
   assert.equal((await agent.get('/api/orders')).body.data.total,1)
 })
@@ -170,7 +187,7 @@ test('concurrent identical order requests issue one direct award',async()=>{
   const child=await register('direct-reward-child',parent.user.inviteCode)
   await address(child.agent);await grant(child.user.id,200000)
   const p=(await request(app).get('/api/products')).body.data.items[0]
-  const id=key(),body={productId:p.id,quantity:2,expectedPriceUnits:63600}
+  const id=key(),body={productId:p.id,quantity:2,expectedPriceUnits:p.priceUnits}
   const responses=await Promise.all([1,2].map(()=>child.agent.post('/api/orders').set('Idempotency-Key',id).send(body)))
   assert.deepEqual(responses.map(r=>r.status).sort(),[200,201])
   const [rewards]=await db.execute('SELECT kind,amount_units FROM item_rewards WHERE user_id=?',[parent.user.id])
@@ -213,10 +230,19 @@ test('product detail images and sorting are saved for admin and public catalog v
   const created=await admin.post('/api/admin/products').send({name:'详情图排序商品',subtitle:'测试规格',category:'营养健康',description:'详情图测试商品',image:'/images/shampoo.png',detailImages:['/images/natto-fresh-long.jpg','/images/acid-light-long.jpg'],priceUnits:12800,sortOrder:9,active:true})
   assert.equal(created.status,201,JSON.stringify(created.body))
   assert.deepEqual(created.body.data.detailImages,['/images/natto-fresh-long.jpg','/images/acid-light-long.jpg'])
-  assert.equal(created.body.data.priceUnits,63600)
+  assert.equal(created.body.data.priceUnits,12800)
+  const path='/api/admin/products/'+created.body.data.id
+  for(const priceUnits of [0,-1,1.5,1000000000001]){
+    assert.equal((await admin.post('/api/admin/products').send({name:'无效价格',image:'/images/shampoo.png',priceUnits})).status,400)
+    assert.equal((await admin.patch(path).send({priceUnits})).status,400)
+  }
+  const updated=await admin.patch(path).send({priceUnits:12345})
+  assert.equal(updated.body.data.priceUnits,12345)
+  assert.equal((await admin.patch(path).send({active:true})).body.data.priceUnits,12345)
   assert.equal(created.body.data.sortOrder,9)
   const catalog=(await request(app).get('/api/products?keyword=详情图排序商品')).body.data
   assert.equal(catalog.items[0].id,created.body.data.id)
+  assert.equal(catalog.items[0].priceUnits,12345)
   assert.deepEqual(catalog.items[0].detailImages,['/images/natto-fresh-long.jpg','/images/acid-light-long.jpg'])
   assert.equal(catalog.items[0].sortOrder,9)
   assert.equal((await admin.post('/api/admin/products').send({name:'非法详情图',image:'/images/shampoo.png',priceUnits:1,detailImages:['invalid-url'],sortOrder:-1,active:true})).status,400)
@@ -284,10 +310,13 @@ test('approved six-person phone test team has fixed parents and is idempotent',a
   ])
   for(const member of members)assert.equal((await request(app).post('/api/auth/login').send({username:member.username,password:'123456'})).status,200)
 })
-test('health catalog sync keeps only two 636 products and does not alter past orders',async()=>{
+test('health catalog sync preserves custom prices and does not alter past orders',async()=>{
   const {syncHealthProducts}=await import('../src/services/catalog-maintenance.js')
   const beforeOrders=Number((await db.execute('SELECT COUNT(*) AS total FROM orders'))[0][0].total)
-  const first=await syncHealthProducts(db),second=await syncHealthProducts(db)
+  const first=await syncHealthProducts(db)
+  await admin.patch(`/api/admin/products/${first[0].id}`).send({priceUnits:76543})
+  const second=await syncHealthProducts(db)
+  assert.equal(second[0].priceUnits,76543)
   assert.deepEqual(first.map(product=>[product.name,product.priceUnits,product.active]),[
     ['百年华汉纳豆鲜醇压片糖果',63600,true],
     ['百年华汉酸清轻压片糖果',63600,true]
@@ -295,8 +324,104 @@ test('health catalog sync keeps only two 636 products and does not alter past or
   assert.deepEqual(second.map(product=>product.id),first.map(product=>product.id))
   const [active]=await db.execute('SELECT name,price_units,category,image FROM products WHERE is_active=1 ORDER BY name')
   assert.deepEqual(active.map(product=>[product.name,Number(product.price_units),product.category,product.image]),[
-    ['百年华汉纳豆鲜醇压片糖果',63600,'','/images/natto-fresh.png'],
+    ['百年华汉纳豆鲜醇压片糖果',76543,'','/images/natto-fresh.png'],
     ['百年华汉酸清轻压片糖果',63600,'','/images/acid-light.png']
   ])
   assert.equal(Number((await db.execute('SELECT COUNT(*) AS total FROM orders'))[0][0].total),beforeOrders)
+})
+
+test('only admins may change login identifiers and reset passwords independently',async()=>{
+  const {agent,user}=await register('login-edit')
+  const base=`/api/admin/users/${user.id}`
+  const username=String(phoneSequence++),password=' abc1 '
+  const login=(username,password)=>request(app).post('/api/auth/login').send({username,password})
+  for(const [field,input] of [['username',{username}],['password',{password}]]){
+    for(const client of [request(app),agent]){
+      assert.equal((await client.put(`${base}/${field}`).send(input)).status,401)
+    }
+    assert.equal((await admin.put(`${base}/${field}`).send({username,password})).status,400)
+    assert.equal((await admin.put(`/api/admin/users/0/${field}`).send(input)).status,404)
+  }
+  for(const invalid of ['12345678901','1880000000','abc']){
+    assert.equal((await admin.put(base+'/username').send({username:invalid})).status,400)
+  }
+  for(const invalid of ['12345','x'.repeat(73)]){
+    assert.equal((await admin.put(base+'/password').send({password:invalid})).status,400)
+  }
+  const renamed=await admin.put(base+'/username').send({username:` ${username} `})
+  assert.equal(renamed.status,200)
+  assert.deepEqual(renamed.body,{data:{id:user.id,username}})
+  assert.equal((await login(user.username,pass)).status,401)
+  assert.equal((await login(username,pass)).status,200)
+  const reset=await admin.put(base+'/password').send({password})
+  assert.equal(reset.status,200)
+  assert.deepEqual(reset.body,{data:{id:user.id}})
+  assert.equal((await login(username,pass)).status,401)
+  const signedIn=await login(username,password)
+  assert.equal(signedIn.status,200)
+  assert.deepEqual(signedIn.body.data,{...user,username})
+  for(const url of [base,`/api/admin/users?keyword=${username}`]){
+    const result=await admin.get(url)
+    assert.equal(result.status,200)
+    assert.doesNotMatch(result.text,/password|\$2[aby]\$/i)
+  }
+  const [logs]=await db.execute("SELECT admin_id,action,summary FROM audit_logs WHERE target_id=? AND action IN ('user.username.change','user.password.reset') ORDER BY id",[user.id])
+  const operator=(await admin.get('/api/admin/me')).body.data.id
+  assert.deepEqual(logs.map(row=>[String(row.admin_id),row.action,row.summary]),[
+    [operator,'user.username.change','修改登录手机号'],[operator,'user.password.reset','重置登录密码']
+  ])
+})
+
+test('concurrent attempts to claim one login phone produce one success and one conflict',async()=>{
+  const first=await register('phone-first'),second=await register('phone-second')
+  const users=[first.user,second.user],username=String(phoneSequence++)
+  const update=(user,username)=>admin.put(`/api/admin/users/${user.id}/username`).send({username})
+  assert.equal((await update(first.user,second.user.username)).status,409)
+  const results=await Promise.all(users.map(user=>update(user,username)))
+  assert.deepEqual(results.map(r=>r.status).sort(),[200,409])
+  const loser=results.findIndex(r=>r.status===409)
+  assert.equal(results[loser].body.error.code,'USERNAME_EXISTS')
+  assert.equal((await admin.get(`/api/admin/users/${users[loser].id}`)).body.data.username,users[loser].username)
+  const [logs]=await db.execute("SELECT target_id FROM audit_logs WHERE action='user.username.change' AND target_id IN (?,?)",users.map(u=>u.id))
+  assert.deepEqual(logs.map(row=>row.target_id),[users[1-loser].id])
+})
+
+test('partner override and product commissions are admin-only and never reprice a replay',async()=>{
+  const partner=await register('override-owner')
+  const parent=await register('commission-parent',partner.user.inviteCode)
+  const buyer=await register('commission-buyer',parent.user.inviteCode)
+  await address(buyer.agent)
+  await grant(buyer.user.id,100000)
+  const userPath='/api/admin/users/'+partner.user.id
+  const path=userPath+'/partner'
+  for(const caller of [request(app),buyer.agent])assert.equal((await caller.put(path).send({qualified:true})).status,401)
+  for(const body of [{qualified:1},{qualified:null},{qualified:true,username:'other'}]){
+    assert.equal((await admin.put(path).send(body)).status,400)
+  }
+  assert.equal((await admin.put(path).send({qualified:true})).status,200)
+  assert.equal((await partner.agent.get('/api/me/team')).body.data.summary.partnerOverride,true)
+  const created=await admin.post('/api/admin/products').send({name:'commission',image:'/images/shampoo.png',priceUnits:101})
+  assert.equal(created.body.data.commissionUnits,20000)
+  const productId=created.body.data.id,productPath='/api/admin/products/'+productId
+  assert.equal((await buyer.agent.patch(productPath).send({commissionUnits:0})).status,401)
+  for(const commissionUnits of [-1,0.1,null,1000000000001]){
+    assert.equal((await admin.patch(productPath).send({commissionUnits})).status,400)
+  }
+  await admin.patch(productPath).send({commissionUnits:160001})
+  const order=id=>buyer.agent.post('/api/orders').set('Idempotency-Key',id).send({productId,quantity:3,expectedPriceUnits:101})
+  const id=key()
+  const responses=await Promise.all([order(id),order(id)])
+  assert.deepEqual(responses.map(r=>r.status).sort(),[200,201])
+  for(const member of [parent,partner]){
+    const summary=(await member.agent.get('/api/me/team')).body.data.summary
+    assert.equal(summary.roundUnits,320002)
+    assert.equal(summary.paused,true)
+  }
+  await admin.put(path).send({qualified:false})
+  assert.equal((await admin.get(userPath)).body.data.team.summary.qualified,false)
+  await admin.patch(productPath).send({commissionUnits:0})
+  assert.equal((await admin.patch(productPath).send({active:true})).body.data.commissionUnits,0)
+  assert.equal((await order(id)).body.data.order.product.commissionUnits,160001)
+  assert.equal((await order(key())).body.data.order.product.commissionUnits,0)
+  assert.equal((await buyer.agent.get('/api/me/wallet')).body.data.balanceUnits,100000-606)
 })

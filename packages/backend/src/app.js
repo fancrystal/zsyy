@@ -16,8 +16,10 @@ import multer from 'multer'
 import { uploadProductImage, uploadedImageUrl, publishUploadedImage } from './services/product-images.js'
 const id=z.string().regex(/^\d+$/).max(20),text=(max)=>z.string().trim().min(1).max(max)
 const money=z.number().int().positive().max(1000000000000)
+const registrationUsername=z.string().trim().regex(/^1[3-9]\d{9}$/)
+const registrationPassword=z.string().min(6).max(72)
 const image=z.string().max(1000).refine(s=>/^\/images\/[a-zA-Z0-9_./-]+$/.test(s)||/^https?:\/\/[^\s]+$/i.test(s),'图片地址必须为 http/https URL 或 /images/ 路径')
-const productSchema=z.object({name:text(100),subtitle:z.string().trim().max(100).default(''),category:z.string().trim().max(60).default(''),description:z.string().max(5000).default(''),image,detailImages:z.array(image).max(30).default([]),priceUnits:money,sortOrder:z.number().int().min(0).max(2147483647).default(0),active:z.boolean().default(true)}).strict()
+const productSchema=z.object({name:text(100),subtitle:z.string().trim().max(100).default(''),category:z.string().trim().max(60).default(''),description:z.string().max(5000).default(''),image,detailImages:z.array(image).max(30).default([]),priceUnits:money,commissionUnits:z.number().int().min(0).max(1000000000000).default(20000),sortOrder:z.number().int().min(0).max(2147483647).default(0),active:z.boolean().default(true)}).strict()
 const asyncRoute=fn=>(req,res,next)=>Promise.resolve(fn(req,res,next)).catch(next)
 export function createApp(db,options={}){
   const app=express(),secrets={user:options.userSecret||config.userSecret,admin:options.adminSecret||config.adminSecret}
@@ -40,7 +42,7 @@ export function createApp(db,options={}){
   app.get('/api/products',asyncRoute(async(req,res)=>send(res,await catalog.listProducts(db,req.query))))
   app.get('/api/products/:id',asyncRoute(async(req,res)=>send(res,await catalog.getProduct(db,pathId(req)))))
   app.get('/api/categories',asyncRoute(async(req,res)=>send(res,(await rows(db,"SELECT DISTINCT category FROM products WHERE is_active=1 AND category<>'' ORDER BY category")).map(r=>r.category))))
-  app.post('/api/auth/register',asyncRoute(async(req,res)=>{const input=body(req,z.object({username:z.string().trim().regex(/^1[3-9]\d{9}$/),password:z.string().min(6).max(72),nickname:text(60),inviteCode:text(32)}).strict());const user=await accounts.register(db,input);loginCookie(res,'user',user);send(res,user,201)}))
+  app.post('/api/auth/register',asyncRoute(async(req,res)=>{const input=body(req,z.object({username:registrationUsername,password:registrationPassword,nickname:text(60),inviteCode:text(32)}).strict());const user=await accounts.register(db,input);loginCookie(res,'user',user);send(res,user,201)}))
   for(const role of ['user','admin']){
     const base=role==='admin'?'/api/admin/auth':'/api/auth'
     app.post(`${base}/login`,asyncRoute(async(req,res)=>{const input=body(req,loginSchema),user=await accounts.login(db,input.username,input.password,role==='admin');loginCookie(res,role,user);send(res,user)}))
@@ -81,9 +83,21 @@ export function createApp(db,options={}){
   app.get('/api/admin/products',asyncRoute(async(req,res)=>send(res,await catalog.listProducts(db,req.query,true))))
   app.post('/api/admin/product-images',uploadProductImage,asyncRoute(async(req,res)=>{if(!req.file)fail(400,'IMAGE_REQUIRED','请选择图片文件');await publishUploadedImage(req.file);send(res,{url:uploadedImageUrl(req.file)},201)}))
   app.post('/api/admin/products',asyncRoute(async(req,res)=>send(res,await catalog.saveProduct(db,null,body(req,productSchema),req.identity),201)))
-  app.patch('/api/admin/products/:id',asyncRoute(async(req,res)=>{const old=await catalog.getProduct(db,pathId(req),true),patch=body(req,productSchema.partial());const {id:ignoredId,color:ignoredColor,...base}=old;send(res,await catalog.saveProduct(db,pathId(req),productSchema.parse({...base,...patch}),req.identity))}))
+  app.patch('/api/admin/products/:id',asyncRoute(async(req,res)=>{send(res,await catalog.saveProduct(db,pathId(req),body(req,productSchema.partial()),req.identity))}))
   app.get('/api/admin/users',asyncRoute(async(req,res)=>send(res,await queries.users(db,req.query))))
   app.get('/api/admin/users/:id',asyncRoute(async(req,res)=>send(res,await queries.userDetail(db,pathId(req)))))
+  app.put('/api/admin/users/:id/partner',asyncRoute(async(req,res)=>{
+    const {qualified}=body(req,z.object({qualified:z.boolean()}).strict())
+    send(res,await accounts.setPartner(db,req.identity,pathId(req),qualified))
+  }))
+  app.put('/api/admin/users/:id/username',asyncRoute(async(req,res)=>{
+    const {username}=body(req,z.object({username:registrationUsername}).strict())
+    send(res,await accounts.changeUsername(db,req.identity,pathId(req),username))
+  }))
+  app.put('/api/admin/users/:id/password',asyncRoute(async(req,res)=>{
+    const {password}=body(req,z.object({password:registrationPassword}).strict())
+    send(res,await accounts.resetPassword(db,req.identity,pathId(req),password))
+  }))
   app.get('/api/admin/users/:id/wallet/ledger',asyncRoute(async(req,res)=>send(res,await accounting.ledger(db,pathId(req),req.query))))
   app.get('/api/admin/users/:id/team',asyncRoute(async(req,res)=>send(res,await queries.teamInfo(db,pathId(req)))))
   app.post('/api/admin/users/:id/voucher-grants',asyncRoute(async(req,res)=>{const userId=pathId(req);await accounts.me(db,userId);const data=await accounting.grant(db,req.identity,userId,body(req,z.object({amountUnits:money,note:text(500)}).strict()),key(req));send(res,data,data.replayed?200:201)}))

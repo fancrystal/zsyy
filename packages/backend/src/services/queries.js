@@ -1,3 +1,4 @@
+import { directBuyerCountSql, partnerStatus } from './rewards.js'
 import { rows, one } from '../db/database.js'
 import { safeNumber } from '../errors.js'
 import { publicUser, me, getAddress } from './accounts.js'
@@ -33,7 +34,7 @@ export async function teamInfo(db,id){
 export async function users(db,query={}){
   const args=[],filter=query.keyword?' WHERE (u.username LIKE ? OR u.nickname LIKE ? OR CAST(u.id AS CHAR)=?)':''
   if(query.keyword)args.push(`%${String(query.keyword).slice(0,60)}%`,`%${String(query.keyword).slice(0,60)}%`,String(query.keyword))
-  return paginate(db,`SELECT u.*,w.balance_units FROM users u JOIN wallets w ON w.user_id=u.id${filter} ORDER BY u.id DESC`,`SELECT COUNT(*) AS total FROM users u${filter}`,args,query,u=>({...publicUser(u),balanceUnits:safeNumber(u.balance_units)}))
+  return paginate(db,`SELECT u.*,w.balance_units,${directBuyerCountSql("u.id")} AS buyers FROM users u JOIN wallets w ON w.user_id=u.id${filter} ORDER BY u.id DESC`,`SELECT COUNT(*) AS total FROM users u${filter}`,args,query,u=>({...publicUser(u),...partnerStatus(u.buyers,u.partner_override),balanceUnits:safeNumber(u.balance_units)}))
 }
 export async function userDetail(db,id){return {...await me(db,id),...await wallet(db,id),address:await getAddress(db,id),team:await teamInfo(db,id)}}
 export async function rebates(db,query={},userId=null){

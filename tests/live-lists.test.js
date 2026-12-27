@@ -31,3 +31,37 @@ test('entering the mall reloads the default catalog instead of preserving a stal
   document.querySelector('dialog .primary').click();await flushPromises()
   expect(router.currentRoute.value.path).toBe('/login')
 })
+
+test('a price conflict refreshes the product and requires a second confirmation with a new key',async()=>{
+  const attempts=[]
+  const current={...product,priceUnits:2345}
+  vi.stubGlobal('fetch',async(url,options)=>{
+    let data={items:[{...product}],page:1,total:1,pageSize:20}
+    if(url==='/api/me')data={id:'1'}
+    if(url==='/api/me/team')data={summary:{paid:0},markets:[]}
+    if(url==='/api/me/wallet')data={balanceUnits:90000}
+    if(url==='/api/me/address')data={recipient:'用户'}
+    if(url==='/api/products/12')data=current
+    if(url==='/api/orders'){
+      attempts.push({body:JSON.parse(options.body),key:options.headers['Idempotency-Key']})
+      if(attempts.length===1)return new Response(JSON.stringify({error:{code:'PRICE_CHANGED',message:'价格变化'}}),{status:409})
+      data={order:{id:'7',product:current},balanceUnits:87655}
+    }
+    return new Response(JSON.stringify({data}))
+  })
+  const router=createRouter({history:createMemoryHistory(),routes:[{path:'/mall',component:Mall},{path:'/orders',component:{template:'<p>orders</p>'}},{path:'/login',component:{}},{path:'/me',component:{}}]})
+  await router.push('/mall')
+  wrapper=mount(Mall,{attachTo:document.body,global:{plugins:[router]}})
+  await flushPromises()
+  document.querySelector('.product-open').click();await flushPromises()
+  document.querySelector('dialog .primary').click();await flushPromises()
+  expect(attempts).toHaveLength(1)
+  expect(attempts[0].body.expectedPriceUnits).toBe(12800)
+  expect(document.querySelector('dialog .primary').textContent).toContain('23.45')
+  expect(document.querySelector('dialog .error').textContent).toContain('重新确认')
+  expect(state.value.balanceUnits).toBe(90000)
+  document.querySelector('dialog .primary').click();await flushPromises()
+  expect(attempts[1].body.expectedPriceUnits).toBe(2345)
+  expect(attempts[1].key).not.toBe(attempts[0].key)
+  expect(router.currentRoute.value.path).toBe('/orders')
+})

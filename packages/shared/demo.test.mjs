@@ -2,6 +2,23 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { createDemoState, placeDemoOrder, grantDemoVoucher, saveDemoAddress, rebateSummary } from './demo.mjs'
 
+import { parseProductPrice,parseCommission } from './product-price.mjs'
+
+test('admin pricing accepts positive hundredths within API limits without rounding input',()=>{
+  for(const [text,units] of [['0.01',1],['0.29',29],[' 25.1 ',2510],['10000000000',1000000000000]]){
+    assert.equal(parseProductPrice(text),units)
+  }
+  for(const text of ['','0','0.00','-1','1.001','1e3','NaN','10000000000.01']){
+    assert.throws(()=>parseProductPrice(text))
+  }
+})
+
+test('commission accepts zero independently of price and preserves exact hundredths',()=>{
+  assert.equal(parseCommission('0.00'),0)
+  assert.equal(parseCommission('17.35'),1735)
+  for(const text of ['','-0.01','0.005','1e2','10000000000.01'])assert.throws(()=>parseCommission(text))
+})
+
 const request = { productId: 'p1', quantity: 2, expectedPriceUnits: 63600, key: 'purchase-1' }
 
 test('a purchase deducts its exact cost and preserves address and product snapshots', () => {
@@ -48,6 +65,6 @@ test('invalid address is rejected; valid address is trimmed', () => {
 })
 test('demo keeps historical earnings without accruing market rebates', () => {
   assert.deepEqual(rebateSummary([1000000,600000,400000],80000),{
-    total:2000000,largest:1000000,paid:80000,directBuyers:0,qualified:false,roundUnits:0,paused:false
+    total:2000000,largest:1000000,paid:80000,directBuyers:0,partnerOverride:null,qualified:false,roundUnits:0,paused:false
   })
 })

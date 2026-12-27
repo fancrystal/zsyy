@@ -1,3 +1,4 @@
+import { safeNumber } from '../errors.js'
 import { transaction, one, rows } from '../db/database.js'
 
 export const healthProducts=[
@@ -6,12 +7,14 @@ export const healthProducts=[
 ]
 
 export async function syncHealthProducts(db){return transaction(db,async conn=>{
-  const ids=[]
+  const ids=[],prices=[],commissions=[]
   for(const product of healthProducts){
-    const existing=await one(conn,'SELECT id FROM products WHERE name=?',[product.name])
-    if(existing){await rows(conn,'UPDATE products SET subtitle=?,category=?,description=?,image=?,detail_images=?,price_units=?,is_active=1 WHERE id=?',[product.subtitle,product.category,product.description,product.image,JSON.stringify(product.detailImages),product.priceUnits,existing.id]);ids.push(String(existing.id))}
+    const existing=await one(conn,'SELECT id,price_units,commission_units FROM products WHERE name=? FOR UPDATE',[product.name])
+    commissions.push(existing?safeNumber(existing.commission_units):20000)
+    prices.push(existing ? safeNumber(existing.price_units) : product.priceUnits)
+    if(existing){await rows(conn,'UPDATE products SET subtitle=?,category=?,description=?,image=?,detail_images=?,is_active=1 WHERE id=?',[product.subtitle,product.category,product.description,product.image,JSON.stringify(product.detailImages),existing.id]);ids.push(String(existing.id))}
     else ids.push(String((await rows(conn,'INSERT INTO products(name,subtitle,category,description,image,detail_images,price_units,is_active) VALUES(?,?,?,?,?,?,?,1)',[product.name,product.subtitle,product.category,product.description,product.image,JSON.stringify(product.detailImages),product.priceUnits])).insertId))
   }
   await rows(conn,`UPDATE products SET is_active=0 WHERE id NOT IN (${ids.map(()=>'?').join(',')})`,ids)
-  return healthProducts.map((product,index)=>({id:ids[index],...product,active:true}))
+  return healthProducts.map((product,index)=>({id:ids[index],...product,priceUnits:prices[index],commissionUnits:commissions[index],active:true}))
 })}

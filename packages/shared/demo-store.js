@@ -1,10 +1,11 @@
+import { maxPriceUnits } from './product-price.mjs'
 import { ref, computed } from 'vue'
 import { createDemoState, placeDemoOrder, grantDemoVoucher, saveDemoAddress, rebateSummary } from './demo.mjs'
 const STORAGE_KEY = 'zsyy-ui-demo-v1'
 function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(STORAGE_KEY))
-    if (saved?.version === 1 && Array.isArray(saved.products) && Array.isArray(saved.orders) && Array.isArray(saved.ledger) && Array.isArray(saved.markets) && Number.isSafeInteger(saved.balanceUnits)) return {...saved,products:saved.products.map(p=>({...p,priceUnits:63600}))}
+    if (saved?.version === 1 && Array.isArray(saved.products) && Array.isArray(saved.orders) && Array.isArray(saved.ledger) && Array.isArray(saved.markets) && Number.isSafeInteger(saved.balanceUnits)) return {...saved,products:saved.products.map(p=>({commissionUnits:20000,...p}))}
   } catch { /* A restricted browser or an obsolete demo starts with seed data. */ }
   return createDemoState()
 }
@@ -29,8 +30,9 @@ export const saveAddress = address => update(saveDemoAddress(snapshot(), address
 export function editProduct(id, changes) {
   const next = snapshot(), p = next.products.find(p => p.id === id)
   if (!p) throw new Error('商品不存在')
-  if (!changes.name?.trim() || !Number.isSafeInteger(changes.priceUnits) || changes.priceUnits <= 0) throw new Error('请填写商品名称和有效价格')
-  Object.assign(p, changes, { name: changes.name.trim(), priceUnits:63600 }); update(next)
+  if (!changes.name?.trim() || !Number.isSafeInteger(changes.priceUnits) || changes.priceUnits <= 0 || changes.priceUnits > maxPriceUnits) throw new Error('请填写商品名称和有效价格')
+  if (changes.commissionUnits !== undefined && (!Number.isSafeInteger(changes.commissionUnits) || changes.commissionUnits < 0 || changes.commissionUnits > maxPriceUnits)) throw new Error('佣金金额无效')
+  Object.assign(p, changes, { name: changes.name.trim() }); update(next)
 }
 export function saveCompany(company) {
   if (!company.name?.trim() || !company.tagline?.trim() || !company.intro?.trim()) throw new Error('请填写名称、标题和公司简介')

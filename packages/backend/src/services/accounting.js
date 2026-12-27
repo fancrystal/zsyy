@@ -7,7 +7,7 @@ import { productView, paginate } from './catalog.js'
 import { getAddress } from './accounts.js'
 export const hash=value=>createHash('sha256').update(JSON.stringify(value)).digest('hex')
 export const dateView=value=>value?new Date(String(value).replace(' ','T')+'Z').toLocaleString('sv-SE',{timeZone:'Asia/Shanghai'}):null
-export const orderView=o=>({id:String(o.id),orderNo:o.order_no,userId:String(o.user_id),product:parseJson(o.product_snapshot),address:parseJson(o.address_snapshot),quantity:o.quantity,totalUnits:safeNumber(o.total_units),createdAt:dateView(o.created_at)})
+export const orderView=o=>({id:String(o.id),orderNo:o.order_no,userId:String(o.user_id),rewardVersion:Number(o.reward_version),product:parseJson(o.product_snapshot),address:parseJson(o.address_snapshot),quantity:o.quantity,totalUnits:safeNumber(o.total_units),createdAt:dateView(o.created_at)})
 export const ledgerView=l=>({id:String(l.id),type:l.type,title:incomeTitle(l),note:incomeText(l.note),amountUnits:safeNumber(l.amount_units),beforeUnits:safeNumber(l.balance_before_units),afterUnits:safeNumber(l.balance_after_units),adminId:l.admin_id===null?null:String(l.admin_id),createdAt:dateView(l.created_at)})
 export const transferView=t=>({id:String(t.id),transferNo:t.transfer_no,direction:t.direction,amountUnits:safeNumber(t.amount_units),note:t.note,counterparty:{id:String(t.counterparty_id),phone:t.counterparty_phone,nickname:t.counterparty_nickname},createdAt:dateView(t.created_at)})
 export async function changeBalance(conn,userId,amount,{type,title,note,sourceKey,adminId=null}){
@@ -65,10 +65,10 @@ export async function purchase(db,userId,input,key){const outcome=await transact
   const product=productView(raw);if(product.priceUnits!==input.expectedPriceUnits)fail(409,'PRICE_CHANGED','商品价格已变化，请重新打开详情')
   const address=await getAddress(conn,userId);if(!address)fail(409,'ADDRESS_REQUIRED','请先填写默认收货地址')
   const total=safeNumber(BigInt(product.priceUnits)*BigInt(input.quantity)),chain=await ancestors(conn,userId)
-  const result=await rows(conn,'INSERT INTO orders(reward_version,order_no,user_id,product_id,product_snapshot,address_snapshot,quantity,total_units,idempotency_key,request_hash) VALUES(1,?,?,?,?,?,?,?,?,?)',[`ZS${Date.now()}${randomUUID().slice(0,8)}`,userId,input.productId,JSON.stringify(product),JSON.stringify(address),input.quantity,total,key,fingerprint])
+  const result=await rows(conn,'INSERT INTO orders(reward_version,order_no,user_id,product_id,product_snapshot,address_snapshot,quantity,total_units,idempotency_key,request_hash) VALUES(2,?,?,?,?,?,?,?,?,?)',[`ZS${Date.now()}${randomUUID().slice(0,8)}`,userId,input.productId,JSON.stringify(product),JSON.stringify(address),input.quantity,total,key,fingerprint])
   const id=String(result.insertId)
   const balanceUnits=await changeBalance(conn,userId,-total,{type:'order_spend',title:'商品购买',note:`${product.name} × ${input.quantity}`,sourceKey:`order:${id}`})
-  await distribute(conn,id,input.quantity,chain,accountIntegrity,changeBalance)
+  await distribute(conn,id,input.quantity,product.commissionUnits,chain,accountIntegrity,changeBalance)
   for(const item of chain){
     await rows(conn,'INSERT INTO team_market_totals(owner_user_id,direct_child_user_id,consumption_units) VALUES(?,?,?) ON DUPLICATE KEY UPDATE consumption_units=consumption_units+VALUES(consumption_units)',[item.owner,item.child,total])
   }

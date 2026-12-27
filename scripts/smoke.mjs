@@ -22,6 +22,9 @@ await call('/me/address',{method:'PUT',body:{recipient:'联调用户',phone:'138
 await call('/me',{method:'PATCH',body:{nickname:'本地联调用户'}})
 await call(`/admin/users/${account.id}/voucher-grants`,{method:'POST',key:`smoke-grant-v1-${account.id}`,body:{amountUnits:50000,note:'本地联调发放（非生产）'}})
 if(!account.product){const list=await call('/products');assert.ok(list.items.length);account.product={productId:list.items[0].id,quantity:1,expectedPriceUnits:list.items[0].priceUnits};fs.writeFileSync('.cache/smoke-account.json',JSON.stringify(account,null,2))}
+// Preserve the original grant and its retry key for existing smoke accounts.
+const extra=Math.max(0,account.product.expectedPriceUnits+1-50000)
+if(extra)await call(`/admin/users/${account.id}/voucher-grants`,{method:'POST',key:`smoke-price-v1-${account.id}`,body:{amountUnits:extra,note:'本地联调商品差额（非生产）'}})
 const order=await call('/orders',{method:'POST',key:`smoke-order-v1-${account.id}`,body:account.product})
 const retry=await call('/orders',{method:'POST',key:`smoke-order-v1-${account.id}`,body:account.product})
 assert.equal(order.order.id,retry.order.id)
@@ -30,7 +33,7 @@ const adjustment=(units,key)=>maintenance(['adjust','--user',account.id,'--units
 adjustment(-1,'smoke-minus-v1');assert.equal(adjustment(-1,'smoke-minus-v1').replayed,true);adjustment(1,'smoke-plus-v1')
 assert.equal(maintenance(['resolve','--user',account.id,'--note','Local acceptance source check']).resolved,true)
 const wallet=await call('/me/wallet'),orders=await call(`/orders?keyword=${encodeURIComponent(order.order.orderNo)}`)
-assert.equal(orders.total,1);assert.equal(wallet.balanceUnits,50000-account.product.expectedPriceUnits)
+assert.equal(orders.total,1);assert.equal(wallet.balanceUnits,50000+extra-account.product.expectedPriceUnits)
 const job=await call('/admin/jobs/reconcile',{method:'POST',key:`smoke-reconcile-v1-${account.id}`,body:{}});assert.equal(job.status,'succeeded')
 const result={health:'connected',userId:account.id,orderNo:order.order.orderNo,walletUnits:wallet.balanceUnits,replayedOrderMatched:true,reconciliation:job.status}
 fs.writeFileSync('.cache/acceptance-result.json',JSON.stringify(result,null,2));console.log(JSON.stringify(result,null,2))

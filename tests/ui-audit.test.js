@@ -101,7 +101,7 @@ test('address validation and save button preserve the historical order address',
 test('personal ledger, team, rebate and invitation controls open their actual content', async () => {
   await mountMobile('/me')
   await click('收支明细'); expect(document.querySelector('dialog').textContent).toContain('后台发放'); await click('关闭')
-  await click('查看团队'); expect(document.querySelectorAll('.market-row')).toHaveLength(3); expect(document.querySelector('dialog').textContent).toContain('最大市场'); expect(document.querySelector('dialog').textContent).toContain('直属上级每件获得 200 券'); expect(document.querySelector('dialog').textContent).toContain('最近两名联创'); expect(document.querySelector('dialog').textContent).toContain('合计满 3000 券暂停'); expect(document.querySelector('dialog').textContent).toContain('暂停期间不补发'); await click('关闭')
+  await click('查看团队'); expect(document.querySelectorAll('.market-row')).toHaveLength(3); expect(document.querySelector('dialog').textContent).toContain('最大市场'); expect(document.querySelector('dialog').textContent).toContain('按商品每件佣金获奖'); expect(document.querySelector('dialog').textContent).toContain('最近两名联创'); expect(document.querySelector('dialog').textContent).toContain('当件全额发放'); expect(document.querySelector('dialog').textContent).toContain('暂停期间不补发'); await click('关闭')
   document.querySelector('.team-summary').click(); await tick(); expect(document.querySelector('dialog h2').textContent).toBe('我的团队'); await click('关闭')
   document.querySelectorAll('.menu-group button')[2].click(); await tick(); expect(document.querySelector('dialog').textContent).toContain('联创'); await click('关闭')
   document.querySelectorAll('.menu-group button')[1].click(); await tick(); expect(document.querySelector('.invite-code').textContent).toBe('ZS8K26'); await click('关闭')
@@ -134,12 +134,23 @@ test('all eight admin navigation entries open their intended view and overview s
   await click('运营概览'); document.querySelector('.text-link').click(); await tick(); expect(document.querySelector('main h1').textContent).toBe('订单管理')
   for (const index of [0, 1, 2]) { await click('运营概览'); const action = document.querySelectorAll('.quick-actions button')[index]; const title=action.textContent.trim(); action.click(); await tick(); expect(document.querySelector('main h1').textContent).toBe(title) }
 })
-test('admin product editing keeps a fixed price and leaves old order snapshots unchanged', async () => {
+test('admin product editing saves a custom price and leaves old order snapshots unchanged', async () => {
   await mountAdmin(); await click('商品管理'); await click('编辑')
-  expect(document.querySelector('dialog input[inputmode=decimal]').readOnly).toBe(true)
+  await fill('dialog input[name="price"]', '0.001'); await submit()
+  expect(document.querySelector('dialog .error').textContent).toContain('两位小数')
+  await fill('dialog input[name="price"]', '39.95')
+  await fill('dialog input[name="commission"]', '0')
   await fill('dialog input[maxlength="60"]', '检查商品'); await submit()
-  expect(state.value.products[0].name).toBe('检查商品'); expect(state.value.products[0].priceUnits).toBe(63600); expect(document.querySelector('dialog')).toBeNull()
+  expect(state.value.products[0].name).toBe('检查商品'); expect(state.value.products[0].priceUnits).toBe(3995); expect(document.querySelector('dialog')).toBeNull()
   expect(state.value.orders[0].product.name).toBe('柔润香氛沐浴露')
+  wrapper.unmount();wrapper=null
+  window.dispatchEvent(new StorageEvent('storage',{key:'zsyy-ui-demo-v1'}))
+  await mountMobile('/mall')
+  expect(document.querySelector('.product-price strong').textContent).toBe('39.95券')
+  await openFirstProduct();await click('确认演示购买 · 39.95 券')
+  expect(state.value.orders[0].product.priceUnits).toBe(3995)
+  expect(state.value.orders[0].product.commissionUnits).toBe(0)
+  expect(state.value.ledger[0].amountUnits).toBe(-3995)
 })
 test('admin shelf controls hide and restore a supplement in the mobile catalog', async () => {
   await mountAdmin(); await click('商品管理'); await click('下架'); expect(state.value.products[0].active).toBe(false)

@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch, onBeforeUnmount, onMounted } from 'vue'
 import { state, purchase, isDemo, loadProducts, refreshSession } from '../../../shared/store.js'
+import { api } from '../../../shared/api.js'
 import { money } from '../../../shared/demo.mjs'
 import { createRequestId } from '../../../shared/request-id.mjs'
 import Icon from '../../../shared/Icon.vue'
@@ -21,9 +22,25 @@ function open(product) { selected.value = { ...product }; quantity.value = 1; er
 async function buy() {
   if(!isDemo&&!state.value.profile){selected.value=null;router.push({path:'/login',query:{returnTo:'/mall'}});return}
   if (busy.value) return
+  const product = selected.value
   busy.value = true; error.value = ''
   try { const order=await purchase({ productId: selected.value.id, quantity: quantity.value, expectedPriceUnits: selected.value.priceUnits, key }); selected.value = null; router.push({ path: '/orders', query: { created: order?.id||state.value.orders[0]?.id } }) }
-  catch (e) { error.value = e.message }
+  catch (e) {
+    error.value = e.message
+    if (e.code === 'PRICE_CHANGED' && selected.value === product) {
+      try {
+        const current = isDemo ? products.value.find(p => p.id === product.id) : await api(`/products/${product.id}`)
+        if (!current || selected.value !== product) return
+        const listed = state.value.products.find(p => p.id === product.id)
+        if (listed && !isDemo) Object.assign(listed, current)
+        selected.value = { ...current }
+        key = createRequestId()
+        error.value = '商品价格已变化，本次未扣券。请核对新价格后重新确认购买。'
+      } catch (refreshError) {
+        error.value = '价格已变化，本次未扣券。刷新失败，请重新加载商品。'
+      }
+    }
+  }
   finally { busy.value = false }
 }
 </script>
